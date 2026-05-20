@@ -1,0 +1,386 @@
+/* ============================================================================
+   Robot Arm Simulation – Stylesheet
+   Extracted from index.html (unchanged rules, only reorganized)
+   ============================================================================ */
+
+/* ---------- CSS Custom Properties (Theme) ---------- */
+:root {
+  --bg: #1a1e2b;
+  --panel-bg: #212636;
+  --panel-border: #2e3548;
+  --text: #e0e4f0;
+  --text-dim: #8a8fa8;
+  --accent: #4da6ff;
+  --accent-glow: rgba(77, 166, 255, 0.15);
+  --danger: #ff5c5c;
+  --success: #4caf84;
+  --warning: #ffac33;
+  --slider-track: #2e3548;
+  --slider-fill: #4da6ff;
+  --input-bg: #181c28;
+  --input-border: #3a4058;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --mono: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  --transition: 0.2s ease;
+}
+
+/* ---------- Reset ---------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  height: 100%;
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+/* ---------- Layout ---------- */
+.app-layout {
+  display: grid;
+  grid-template-columns: 420px 1fr 420px;
+  grid-template-rows: 1fr;
+  height: 100vh;
+  gap: 12px;
+  padding: 12px;
+}
+
+.panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+}
+
+.panel-left {
+  /* control panel */
+}
+
+.panel-center {
+  /* 3D viewport (Three.js) */
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.panel-right {
+  /* camera panel */
+}
+
+.panel::-webkit-scrollbar {
+  width: 6px;
+}
+.panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+.panel::-webkit-scrollbar-thumb {
+  background: var(--panel-border);
+  border-radius: 3px;
+}
+
+/* ---------- Panel Titles ---------- */
+.panel-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--panel-border);
+  margin-bottom: 4px;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.panel-title .icon {
+  font-size: 1.15rem;
+}
+
+/* ---------- Status Bar ---------- */
+.status-bar {
+  display: flex;
+  gap: 20px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--panel-border);
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+}
+.dot-online {
+  background: var(--success);
+  box-shadow: 0 0 6px var(--success);
+}
+.dot-offline {
+  background: var(--danger);
+}
+.dot-reconnecting {
+  background: var(--warning);
+  animation: blink 0.8s infinite;
+}
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* ---------- Toggle (Joint / Task Space) ---------- */
+.toggle-group {
+  display: flex;
+  background: var(--input-bg);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--input-border);
+}
+.toggle-btn {
+  flex: 1;
+  padding: 8px 12px;
+  text-align: center;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--text-dim);
+  background: transparent;
+  border: none;
+  transition: all var(--transition);
+  user-select: none;
+}
+.toggle-btn.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+.toggle-btn:first-child {
+  border-right: 1px solid var(--input-border);
+}
+
+/* ---------- Joint Sliders ---------- */
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+.slider-label {
+  width: 90px;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  text-align: right;
+  flex-shrink: 0;
+}
+.slider-row input[type="range"] {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  background: var(--slider-track);
+  border-radius: 3px;
+  outline: none;
+}
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+.slider-value {
+  width: 55px;
+  font-size: 0.8rem;
+  color: var(--text);
+  text-align: center;
+  font-family: var(--mono);
+  flex-shrink: 0;
+}
+
+/* ---------- Task Space Inputs ---------- */
+.task-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+.task-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.task-field label {
+  font-size: 0.78rem;
+  color: var(--text-dim);
+  text-align: center;
+}
+.task-field input {
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  text-align: center;
+  outline: none;
+  transition: border var(--transition);
+}
+.task-field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 6px var(--accent-glow);
+}
+.task-field input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Buttons ---------- */
+.btn-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+  font-family: var(--font);
+}
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover {
+  background: #3b8fd9;
+  box-shadow: 0 0 14px var(--accent-glow);
+}
+.btn-secondary {
+  background: var(--input-bg);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+}
+.btn-secondary:hover {
+  border-color: var(--accent);
+}
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+}
+.btn-danger:hover {
+  opacity: 0.85;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- EE Pose Display ---------- */
+.pose-readout {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+.pose-item {
+  background: var(--input-bg);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  text-align: center;
+}
+.pose-item .ee-label {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.pose-item .ee-value {
+  font-size: 1rem;
+  font-weight: 600;
+  font-family: var(--mono);
+  margin-top: 2px;
+}
+
+/* ---------- Camera Panel ---------- */
+.camera-box {
+  background: #000;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  aspect-ratio: 4/3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.camera-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.camera-placeholder {
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+/* ---------- 3D Viewport ---------- */
+#viewport-3d {
+  width: 100%;
+  height: 100%;
+}
+#viewport-3d canvas {
+  display: block;
+}
+
+/* ---------- Info / IK Result ---------- */
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+.info-row span {
+  font-family: var(--mono);
+}
+.ik-result {
+  font-size: 0.82rem;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  min-height: 2em;
+}
+
+/* ---------- Joint Live Display (bottom bar) ---------- */
+.joint-live {
+  font-size: 0.78rem;
+  padding: 6px 0;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1200px) {
+  .app-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+  }
+  .panel-center {
+    min-height: 350px;
+  }
+}

@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>机械臂仿真控制台</title>
+
+  <!-- Three.js CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg: #1e1e2f;
+      --panel-bg: #252540;
+      --accent: #2d5f8a;
+      --highlight: #e94560;
+      --text: #e0e0e0;
+      --text-dim: #9090a0;
+      --border: #3a3a55;
+      --success: #2ecc71;
+      --warn: #f39c12;
+      --danger: #e74c3c;
+      --slider-track: #3a3a55;
+      --slider-fill: #e94560;
+      --input-bg: #1a1a2e;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Header */
+    header {
+      background: var(--panel-bg);
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      min-height: 48px;
+    }
+    header h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    header .status-row {
+      display: flex;
+      gap: 20px;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-dot {
+      width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex-shrink: 0;
+    }
+    .dot-online  { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .dot-offline { background: var(--danger); }
+    .dot-warn   { background: var(--warn); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{ opacity:1; } 50%{ opacity:0.35; } }
+
+    /* Main grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      grid-template-rows: 1fr auto;
+      flex: 1;
+      gap: 1px;
+      background: var(--border);
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* Panels */
+    .panel {
+      background: var(--panel-bg);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-dim);
+      margin-bottom: 10px;
+      flex-shrink: 0;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    /* Left column scrollable */
+    .left-column {
+      grid-row: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Right column – vertically stacked: 3D view + camera */
+    .right-column {
+      grid-row: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      background: var(--border);
+      overflow: hidden;
+      min-height: 0;
+    }
+    .right-panel {
+      background: var(--panel-bg);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-3d {
+      flex: 0 0 420px;
+      min-height: 420px;
+    }
+    .panel-camera {
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 3px; }
+
+    /* Joint sliders */
+    .joint-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .joint-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .joint-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .joint-header label {
+      font-size: 0.75rem;
+      color: var(--text-dim);
+    }
+    .joint-header .joint-val {
+      font-size: 0.8rem;
+      color: var(--highlight);
+      font-weight: 600;
+      min-width: 60px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--slider-track);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--highlight);
+      cursor: pointer;
+      border: 2px solid var(--panel-bg);
+      box-shadow: 0 0 4px rgba(233,69,96,0.5);
+    }
+
+    /* Task-space section */
+    .pose-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .pose-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .pose-field label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      text-align: center;
+    }
+    .pose-field input {
+      width: 100%;
+      padding: 6px 8px;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 5px;
+      font-size: 0.78rem;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .pose-field input:focus {
+      outline: none;
+      border-color: var(--highlight);
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      padding: 7px 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 500;
+      transition: all 0.2s;
+      white-space: nowrap;
+      letter-spacing: 0.3px;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--text);
+      border: 1px solid #3d7fba;
+    }
+    .btn-primary:hover { background: #3d7fba; }
+    .btn-accent {
+      background: var(--highlight);
+      color: #fff;
+    }
+    .btn-accent:hover { background: #ff5a75; }
+    .btn-success {
+      background: var(--success);
+      color: #000;
+    }
+    .btn-success:hover { background: #3ddc84; }
+    .btn-warn {
+      background: var(--warn);
+      color: #000;
+    }
+    .btn-warn:hover { background: #f7b731; }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Mode Toggle */
+    .mode-toggle {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+      background: var(--input-bg);
+      border-radius: 8px;
+      padding: 3px;
+    }
+    .mode-btn {
+      flex: 1;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.76rem;
+      font-weight: 500;
+      background: transparent;
+      color: var(--text-dim);
+      transition: all 0.2s;
+      white-space: nowrap;
+      letter-spacing: 0.3px;
+    }
+    .mode-btn:hover { color: var(--text); }
+    .mode-btn.active {
+      background: var(--highlight);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(233,69,96,0.35);
+    }
+
+    /* 3D canvas container */
+    #three-container {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+      background: #1a1a2e;
+      cursor: grab;
+    }
+    #three-container:active {
+      cursor: grabbing;
+    }
+
+    /* Camera area */
+    .camera-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+    .camera-box {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: #000;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .camera-label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      padding: 6px 10px;
+      background: rgba(0,0,0,0.6);
+      flex-shrink: 0;
+    }
+    .camera-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .camera-placeholder {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-dim);
+      font-size: 0.85rem;
+      min-height: 120px;
+    }
+
+    /* Bottom bar */
+    .bottom-bar {
+      grid-column: 1 / -1;
+      background: var(--panel-bg);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+      font-size: 0.75rem;
+    }
+    .ee-info {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .ee-info .ee-group {
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+    }
+    .ee-info .ee-group span {
+      font-weight: 600;
+      color: var(--highlight);
+      font-variant-numeric: tabular-nums;
+    }
+    .ee-label {
+      color: var(--text-dim);
+      font-size: 0.7rem;
+    }
+
+    /* Responsive */
+    @media (max-width: 1000px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr auto;
+      }
+      .right-column {
+        grid-row: 2;
+      }
+      .panel-3d {
+        flex: 0 0 350px;
+        min-height: 350px;
+      }
+      .camera-grid { grid-template-columns: 1fr; }
+      .left-column { max-height: 50vh; }
+    }
+    @media (max-width: 700px) {
+      .pose-grid { grid-template-columns: 1fr 1fr; }
+      header { flex-direction: column; gap: 6px; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>&#x1F916; 机械臂仿真控制台</h1>
+  <div class="status-row">
+    <span class="status-item">
+      <span id="dot-state" class="status-dot dot-offline"></span>
+      <span id="txt-state">仿真：离线</span>
+    </span>
+    <span class="status-item">
+      <span id="dot-image" class="status-dot dot-offline"></span>
+      <span id="txt-image">相机: 离线</span>
+    </span>
+    <span class="status-item" style="color:var(--text-dim);">
+      步数: <strong id="sim-step" style="color:var(--text);">0</strong>
+    </span>
+    <span class="status-item" style="color:var(--text-dim);">
+      帧率: <strong id="sim-fps" style="color:var(--text);">--</strong>
+    </span>
+  </div>
+</header>
+
+<div class="main-grid">
+
+  <!-- ======================== 左侧控制面板 ======================== -->
+  <div class="left-column panel">
+
+    <!-- 控制模式切换 -->
+    <div style="flex-shrink:0;">
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="mode-joint" onclick="switchControlMode('joint')">&#x1F39B; 关节空间控制</button>
+        <button class="mode-btn"        id="mode-task"  onclick="switchControlMode('task')">&#x1F3AF; 任务空间控制</button>
+      </div>
+    </div>
+
+    <!-- 关节空间控制 -->
+    <div style="flex-shrink:0;">
+      <div class="panel-title">&#x1F39B; 关节角度控制 (度)</div>
+      <div id="joint-sliders" class="joint-list">
+        <div style="color:var(--text-dim);font-size:0.78rem;padding:8px 0;">
+          等待机器人信息加载...
+        </div>
+      </div>
+      <div class="btn-row" style="margin-top:10px;">
+        <button class="btn btn-accent" onclick="sendJointCommand()" id="btn-apply-joints">&#x1F4E4; 应用关节角度</button>
+        <button class="btn btn-primary" onclick="homeRobot()">&#x1F3E0; 回零</button>
+        <button class="btn btn-warn" onclick="initSimulation()" id="btn-init">&#x1F504; 初始化仿真</button>
+      </div>
+    </div>
+
+    <!-- 分隔线 -->
+    <hr style="border-color:var(--border);margin:4px 0;">
+
+    <!-- 任务空间控制 -->
+    <div style="flex-shrink:0;">
+      <div class="panel-title">&#x1F3AF; 任务空间控制 (逆运动学)</div>
+      <div class="pose-grid">
+        <div class="pose-field">
+          <label>X (米)</label>
+          <input id="ik-x" type="number" step="0.01" value="0.30">
+        </div>
+        <div class="pose-field">
+          <label>Y (米)</label>
+          <input id="ik-y" type="number" step="0.01" value="0.00">
+        </div>
+        <div class="pose-field">
+          <label>Z (米)</label>
+          <input id="ik-z" type="number" step="0.01" value="0.35">
+        </div>
+        <div class="pose-field">
+          <label>横滚 Roll (&deg;)</label>
+          <input id="ik-r" type="number" step="1" value="0">
+        </div>
+        <div class="pose-field">
+          <label>俯仰 Pitch (&deg;)</label>
+          <input id="ik-p" type="number" step="1" value="0">
+        </div>
+        <div class="pose-field">
+          <label>偏航 Yaw (&deg;)</label>
+          <input id="ik-yaw" type="number" step="1" value="0">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-success" onclick="sendIK()" id="btn-send-ik">&#x1F3AF; 移动末端 (逆解)</button>
+        <button class="btn btn-primary" onclick="getEEPose()" id="btn-get-ee-pose">&#x1F50D; 获取末端位姿</button>
+      </div>
+      <div id="ik-result" style="font-size:0.72rem;color:var(--warn);margin-top:6px;min-height:18px;"></div>
+    </div>
+
+  </div> <!-- /left-column -->
+
+  <!-- ======================== 右侧：3D视图 + 相机画面 ======================== -->
+  <div class="right-column">
+
+    <!-- 3D 机械臂模型视图 -->
+    <div class="right-panel panel-3d">
+      <div class="panel-title">&#x1F4A0; 3D 机械臂模型</div>
+      <div id="three-container"></div>
+    </div>
+
+    <!-- 相机画面 -->
+    <div class="right-panel panel-camera">
+      <div class="panel-title">&#x1F4F7; 相机画面</div>
+      <div class="camera-grid">
+        <div class="camera-box">
+          <div class="camera-label">&#x1F3A8; RGB图像</div>
+          <img id="img-rgb" src="" alt="RGB图像" style="display:none;">
+          <div id="rgb-ph" class="camera-placeholder">等待RGB图像...</div>
+        </div>
+        <div class="camera-box">
+          <div class="camera-label">&#x1F4CF; 深度图像</div>
+          <img id="img-depth" src="" alt="深度图像" style="display:none;">
+          <div id="depth-ph" class="camera-placeholder">等待深度图像...</div>
+        </div>
+      </div>
+    </div>
+
+  </div> <!-- /right-column -->
+
+  <!-- ======================== 底部状态栏 ======================== -->
+  <div class="bottom-bar">
+    <div class="ee-info">
+      <div class="ee-group">
+        <span class="ee-label">位置:</span>
+        X=<span id="ee-x">---</span>
+        Y=<span id="ee-y">---</span>
+        Z=<span id="ee-z">---</span>
+      </div>
+      <div class="ee-group">
+        <span class="ee-label">姿态RPY (&deg;):</span>
+        R=<span id="ee-r">---</span>
+        P=<span id="ee-p">---</span>
+        Y=<span id="ee-yaw">---</span>
+      </div>
+    </div>
+    <div style="flex:1;"></div>
+    <div class="ee-info">
+      <div class="ee-group" id="joint-live-display">
+        <span class="ee-label">关节角度 (&deg;):</span>
+        <span style="color:var(--text-dim);">---</span>
+      </div>
+    </div>
+  </div>
+
+</div> <!-- /main-grid -->
+
+<script type="module">
+// ============================================================================
+//  Three.js 3D 机械臂模型
+// ============================================================================
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// --- 场景初始化 ---
+const container = document.getElementById('three-container');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+
+const camera3d = new THREE.PerspectiveCamera(45, 1, 0.1, 10);
+camera3d.position.set(1.2, 1.0, 1.4);
+camera3d.lookAt(0, 0.2, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+container.appendChild(renderer.domElement);
+
+// --- OrbitControls ---
+const controls = new OrbitControls(camera3d, renderer.domElement);
+controls.target.set(0, 0.2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.12;
+controls.minDistance = 0.4;
+controls.maxDistance = 4.0;
+controls.maxPolarAngle = Math.PI * 0.75;
+controls.update();
+
+// --- 光照 ---
+const ambientLight = new THREE.AmbientLight(0x404060, 1.8);
+scene.add(ambientLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 2.5);
+dirLight.position.set(1.5, 2.5, 2.0);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 512;
+dirLight.shadow.mapSize.height = 512;
+dirLight.shadow.camera.near = 0.1;
+dirLight.shadow.camera.far = 10;
+dirLight.shadow.camera.left = -2;
+dirLight.shadow.camera.right = 2;
+dirLight.shadow.camera.top = 2;
+dirLight.shadow.camera.bottom = -2;
+scene.add(dirLight);
+const fillLight = new THREE.DirectionalLight(0x8888cc, 0.8);
+fillLight.position.set(-1, 0.5, -1);
+scene.add(fillLight);
+
+// --- 地面参考网格 ---
+const gridHelper = new THREE.GridHelper(1.5, 20, 0x3a3a55, 0x2a2a40);
+gridHelper.position.y = -0.01;
+scene.add(gridHelper);
+
+// --- 材质 ---
+const baseMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4a6a, roughness: 0.4, metalness: 0.6 });
+const jointMaterial = new THREE.MeshStandardMaterial({ color: 0x888899, roughness: 0.3, metalness: 0.8 });
+const armMaterial = new THREE.MeshStandardMaterial({ color: 0xe94560, roughness: 0.3, metalness: 0.4 });
+const forearmMaterial = new THREE.MeshStandardMaterial({ color: 0x2d5f8a, roughness: 0.3, metalness: 0.4 });
+const eeMaterial = new THREE.MeshStandardMaterial({ color: 0x2ecc71, roughness: 0.25, metalness: 0.5 });
+
+// --- 机械臂层级结构 ---
+const rootGroup = new THREE.Group();
+scene.add(rootGroup);
+
+const baseGroup = new THREE.Group();
+baseGroup.name = 'base';
+rootGroup.add(baseGroup);
+
+const baseCylinder = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.08, 0.1, 0.08, 32), baseMaterial
+);
+baseCylinder.position.y = 0.04;
+baseCylinder.castShadow = true;
+baseCylinder.receiveShadow = true;
+baseGroup.add(baseCylinder);
+
+const baseJoint = new THREE.Mesh(
+  new THREE.SphereGeometry(0.06, 24, 16), jointMaterial
+);
+baseJoint.position.y = 0.1;
+baseJoint.castShadow = true;
+baseGroup.add(baseJoint);
+
+// --- 关节1：绕Y轴旋转（基座旋转）---
+const joint1Group = new THREE.Group();
+joint1Group.name = 'joint1';
+joint1Group.position.y = 0.1;
+baseGroup.add(joint1Group);
+const shoulderConnector = new THREE.Mesh(
+  new THREE.BoxGeometry(0.06, 0.06, 0.06), jointMaterial
+);
+shoulderConnector.castShadow = true;
+joint1Group.add(shoulderConnector);
+
+// --- 关节2：绕Z轴旋转（大臂俯仰）---
+const joint2Group = new THREE.Group();
+joint2Group.name = 'joint2';
+joint1Group.add(joint2Group);
+const upperArm = new THREE.Mesh(
+  new THREE.BoxGeometry(0.05, 0.22, 0.05), armMaterial
+);
+upperArm.position.y = 0.11;
+upperArm.castShadow = true;
+upperArm.receiveShadow = true;
+joint2Group.add(upperArm);
+const elbowJoint = new THREE.Mesh(
+  new THREE.SphereGeometry(0.045, 20, 12), jointMaterial
+);
+elbowJoint.position.y = 0.22;
+elbowJoint.castShadow = true;
+joint2Group.add(elbowJoint);
+
+// --- 关节3：绕Z轴旋转（小臂俯仰）---
+const joint3Group = new THREE.Group();
+joint3Group.name = 'joint3';
+joint3Group.position.y = 0.22;
+joint2Group.add(joint3Group);
+const forearm = new THREE.Mesh(
+  new THREE.BoxGeometry(0.04, 0.18, 0.04), forearmMaterial
+);
+forearm.position.y = 0.09;
+forearm.castShadow = true;
+forearm.receiveShadow = true;
+joint3Group.add(forearm);
+const wristJoint = new THREE.Mesh(
+  new THREE.SphereGeometry(0.035, 20, 12), jointMaterial
+);
+wristJoint.position.y = 0.18;
+wristJoint.castShadow = true;
+joint3Group.add(wristJoint);
+
+// --- 关节4-5：腕部旋转（末端执行器）---
+const joint4Group = new THREE.Group();
+joint4Group.name = 'joint4';
+joint4Group.position.y = 0.18;
+joint3Group.add(joint4Group);
+const joint5Group = new THREE.Group();
+joint5Group.name = 'joint5';
+joint4Group.add(joint5Group);
+const eeLeft = new THREE.Mesh(
+  new THREE.BoxGeometry(0.015, 0.04, 0.01), eeMaterial
+);
+eeLeft.position.set(0.015, 0.03, 0);
+eeLeft.castShadow = true;
+joint5Group.add(eeLeft);
+const eeRight = new THREE.Mesh(
+  new THREE.BoxGeometry(0.015, 0.04, 0.01), eeMaterial
+);
+eeRight.position.set(-0.015, 0.03, 0);
+eeRight.castShadow = true;
+joint5Group.add(eeRight);
+const eeCenter = new THREE.Mesh(
+  new THREE.BoxGeometry(0.03, 0.015, 0.03), eeMaterial
+);
+eeCenter.position.y = 0.01;
+eeCenter.castShadow = true;
+joint5Group.add(eeCenter);
+
+// --- 根据关节弧度更新模型 ---
+window.__updateRobotModel = function(jointRadians) {
+  if (!jointRadians || jointRadians.length === 0) return;
+  if (jointRadians.length >= 1) joint1Group.rotation.y = jointRadians[0];
+  if (jointRadians.length >= 2) joint2Group.rotation.z = jointRadians[1];
+  if (jointRadians.length >= 3) joint3Group.rotation.z = jointRadians[2];
+  if (jointRadians.length >= 4) joint4Group.rotation.z = jointRadians[3];
+  if (jointRadians.length >= 5) joint5Group.rotation.y = jointRadians[4];
+  if (jointRadians.length >= 6) joint5Group.rotation.z = jointRadians[5];
+};
+
+// --- 响应式尺寸 ---
+function resizeThree() {
+  const rect = container.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+  if (w <= 0 || h <= 0) return;
+  renderer.setSize(w, h, false);
+  camera3d.aspect = w / Math.max(h, 1);
+  camera3d.updateProjectionMatrix();
+}
+
+// --- 渲染循环 ---
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera3d);
+}
+window.addEventListener('resize', resizeThree);
+resizeThree();
+animate();
+if (window.ResizeObserver) {
+  new ResizeObserver(() => resizeThree()).observe(container);
+}
+console.log('Three.js 3D 机械臂模型已初始化');
+</script>
+
+<script>
+// ============================================================================
+//  常量
+// ============================================================================
+const API_BASE = window.location.origin;
+const RECONNECT_DELAY_MS = 3000;
+
+// ============================================================================
+//  状态变量
+// ============================================================================
+let jointNames = [];             // all joint names (including fixed)
+let jointLimits = {};            // { "0": [lower_rad, upper_rad], … }  — ONLY controllable joints
+let controllableIndices = [];    // sorted list of controllable joint indices (excludes fixed)
+let controllableCount = 0;
+let currentJointAnglesRad = [];  // latest joint angles from state WS (controllable order)
+let wsStateActive = false;
+let wsStateSocket = null;        // reference to state WebSocket for sending commands
+let wsImageActive = false;
+
+let lastStateTime = 0;
+let frameCount = 0;
+let currentControlMode = 'joint'; // 'joint' or 'task'
+
+// ============================================================================
+//  工具函数
+// ============================================================================
+function radToDeg(rad) { return rad * 180 / Math.PI; }
+function degToRad(deg) { return deg * Math.PI / 180; }
+
+// ============================================================================
+//  控制模式切换
+// ============================================================================
+function switchControlMode(mode) {
+  currentControlMode = mode;
+
+  const btnJoint = document.getElementById('mode-joint');
+  const btnTask  = document.getElementById('mode-task');
+  btnJoint.classList.toggle('active', mode === 'joint');
+  btnTask.classList.toggle('active',  mode === 'task');
+
+  const enableJoint = (mode === 'joint');
+  const enableTask  = (mode === 'task');
+
+  // 关节滑块 — 只在关节模式下启用
+  document.querySelectorAll('#joint-sliders input[type=range]').forEach(s => {
+    s.disabled = !enableJoint;
+    s.style.opacity = enableJoint ? '1' : '0.4';
+  });
+  const applyBtn = document.getElementById('btn-apply-joints');
+  if (applyBtn) applyBtn.disabled = !enableJoint;
+
+  // 任务空间输入框 — 只在任务模式下启用
+  ['ik-x', 'ik-y', 'ik-z', 'ik-r', 'ik-p', 'ik-yaw'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.disabled = !enableTask;
+      el.style.opacity = enableTask ? '1' : '0.4';
+    }
+  });
+  const ikBtn   = document.getElementById('btn-send-ik');
+  const poseBtn = document.getElementById('btn-get-ee-pose');
+  if (ikBtn)   ikBtn.disabled   = !enableTask;
+  if (poseBtn) poseBtn.disabled = !enableTask;
+}
+
+// ============================================================================
+//  HTTP 请求辅助函数
+// ============================================================================
+async function apiPost(url, body) {
+  try {
+    const resp = await fetch(API_BASE + url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+      const msg = err.detail || `HTTP ${resp.status}`;
+      // Return the error object so callers can inspect status & detail
+      return { _error: true, status: resp.status, detail: msg };
+    }
+    return resp.json();
+  } catch (e) {
+    console.error(`POST ${url} 请求失败:`, e.message);
+    return { _error: true, status: 0, detail: e.message };
+  }
+}
+
+async function apiGet(url) {
+  try {
+    const resp = await fetch(API_BASE + url);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ detail: resp.statusText }));
+      return { _error: true, status: resp.status, detail: err.detail || resp.statusText };
+    }
+    return resp.json();
+  } catch (e) {
+    console.error(`GET ${url} 请求失败:`, e.message);
+    return null;
+  }
+}
+
+// ============================================================================
+//  关节信息加载 — 仅加载可控关节（排除 fixed 类型）
+// ============================================================================
+async function loadJointInfo() {
+  const resp = await apiGet('/api/joints');
+  if (!resp || !resp.joints || !Array.isArray(resp.joints)) return false;
+
+  jointNames = resp.joints.map(j => j.name);
+
+  // 仅存储 可控（非 fixed）关节
+  jointLimits = {};
+  controllableIndices = [];
+  const controllable = resp.joints.filter(j => j.type !== 'fixed');
+  controllableCount = controllable.length;
+  controllable.forEach(j => {
+    const idx = j.index;
+    jointLimits[String(idx)] = [j.lower_limit, j.upper_limit];
+    controllableIndices.push(idx);
+  });
+  controllableIndices.sort((a, b) => a - b);
+
+  console.log('关节信息加载完成: 总数=' + resp.joints.length +
+    ', 可控=' + controllableCount +
+    ', 索引=' + JSON.stringify(controllableIndices));
+
+  // 调试：打印每个关节的URDF名称及中文映射
+  const nameMap = getChNameMap();
+  resp.joints.forEach(j => {
+    console.log('  关节[' + j.index + '] ' + j.name +
+      ' → ' + (nameMap[j.name] || '（固定/未知）') +
+      ' type=' + j.type +
+      ' limits=[' + radToDeg(j.lower_limit).toFixed(1) + '°, ' + radToDeg(j.upper_limit).toFixed(1) + '°]');
+  });
+
+  renderJointSliders();
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  URDF 关节名 → 中文 映射表
+// ---------------------------------------------------------------------------
+function getChNameMap() {
+  const chNames = {
+    'Joint_Shoulder_Inner': '肩关节内轴',
+    'Joint_Shoulder_Outer': '肩关节外轴',
+    'Joint_UpperArm':      '大臂',
+    'Joint_Elbow':         '肘关节',
+    'Joint_Forearm':       '小臂',
+    'Joint_Wrist_Upper':   '腕关节上',
+    'Joint_Wrist_Lower':   '腕关节下',
+    'Joint_Shoulder':      '肩关节',
+    'Joint_Wrist':         '腕关节',
+    'Joint_Base':          '底座',
+    'Joint_Gripper':       '夹爪',
+  };
+  return chNames;
+}
+
+function chJointName(urdfName) {
+  return getChNameMap()[urdfName] || urdfName;
+}
+
+function renderJointSliders() {
+  const container = document.getElementById('joint-sliders');
+  if (!controllableCount) {
+    container.innerHTML = '<div style="color:var(--text-dim);font-size:0.78rem;padding:8px 0;">未找到可控关节。</div>';
+    return;
+  }
+
+  let html = '';
+  const keys = Object.keys(jointLimits).sort((a,b) => parseInt(a)-parseInt(b));
+  for (const key of keys) {
+    const idx = parseInt(key);
+    const urdfName = jointNames[idx] || ('关节 ' + idx);
+    const name = chJointName(urdfName);
+    const [lowerRad, upperRad] = jointLimits[key] || [-Math.PI, Math.PI];
+    const lowerDeg = radToDeg(lowerRad);
+    const upperDeg = radToDeg(upperRad);
+    const midDeg = (lowerDeg + upperDeg) / 2;
+
+    html += `
+      <div class="joint-item">
+        <div class="joint-header">
+          <label>${name} <span style="font-size:0.65rem;color:var(--text-dim);">[${lowerDeg.toFixed(1)}° ~ ${upperDeg.toFixed(1)}°]</span></label>
+          <span class="joint-val" id="jval-${idx}">${midDeg.toFixed(2)}°</span>
+        </div>
+        <input type="range"
+               min="${lowerDeg.toFixed(3)}"
+               max="${upperDeg.toFixed(3)}"
+               step="0.05"
+               value="${midDeg.toFixed(3)}"
+               data-index="${idx}"
+               data-lower="${lowerRad}"
+               data-upper="${upperRad}"
+               oninput="onSliderInput(this)">
+      </div>`;
+  }
+  container.innerHTML = html;
+
+  // 应用当前控制模式（关节/任务空间）的启用/禁用状态
+  switchControlMode(currentControlMode);
+}
+
+// ============================================================================
+//  滑块输入事件 — 更新显示值，并节流通过 WebSocket 发送 {type: "joint_control", angles: [弧度]}
+// ============================================================================
+let _wsThrottleTimer = null;
+function onSliderInput(slider) {
+  const idx = slider.dataset.index;
+  const deg = parseFloat(slider.value);
+  const valSpan = document.getElementById('jval-' + idx);
+  if (valSpan) valSpan.textContent = deg.toFixed(2) + '°';
+
+  // 节流：每 40ms 最多通过 WebSocket 发送一次控制指令
+  if (_wsThrottleTimer) return;
+  _wsThrottleTimer = setTimeout(() => {
+    _wsThrottleTimer = null;
+    const sliders = document.querySelectorAll('#joint-sliders input[type=range]');
+    if (!sliders.length) return;
+    const targetsRad = [];
+    sliders.forEach(s => {
+      const lowerRad = parseFloat(s.dataset.lower) || -Math.PI;
+      const upperRad = parseFloat(s.dataset.upper) || Math.PI;
+      const d = parseFloat(s.value);
+      let rad = degToRad(d);
+      rad = Math.max(lowerRad, Math.min(upperRad, rad));
+      targetsRad.push(rad);
+    });
+    sendViaWebSocket({ type: 'joint_control', angles: targetsRad });
+  }, 40);
+}
+
+// ============================================================================
+//  关节空间指令 — 通过 REST API 发送
+// ============================================================================
+async function sendJointCommand() {
+  const sliders = document.querySelectorAll('#joint-sliders input[type=range]');
+  if (!sliders.length) {
+    alert('尚未加载关节信息，请等待机器人数据同步完成。');
+    return;
+  }
+
+  const targetsRad = [];
+  sliders.forEach(s => {
+    const lowerRad = parseFloat(s.dataset.lower) || -Math.PI;
+    const upperRad = parseFloat(s.dataset.upper) || Math.PI;
+    const deg = parseFloat(s.value);
+    let rad = degToRad(deg);
+    rad = Math.max(lowerRad, Math.min(upperRad, rad));
+    targetsRad.push(rad);
+  });
+
+  // 验证数量与后端期望一致
+  if (targetsRad.length !== controllableCount) {
+    console.error(`角度数量不匹配: 滑块返回 ${targetsRad.length}, 期望 ${controllableCount}`);
+    alert(`关节指令错误：滑块数量 (${targetsRad.length}) 与可控关节数 (${controllableCount}) 不一致。请重新加载页面。`);
+    return;
+  }
+
+  const btn = document.getElementById('btn-apply-joints');
+  btn.disabled = true;
+  btn.textContent = '发送中...';
+
+  // 也尝试通过 WebSocket 发送（协议兼容）
+  console.log('WebSocket 发送 joint_control:', targetsRad.map(r => radToDeg(r).toFixed(2) + '°').join(', '));
+  sendViaWebSocket({ type: 'joint_control', angles: targetsRad });
+
+  // REST API 作为主要控制通道
+  const result = await apiPost('/api/joint_control', { joint_angles: targetsRad });
+
+  btn.disabled = false;
+  btn.textContent = '📤 应用关节角度';
+
+  if (result && result.status === 'ok') {
+    console.log('关节指令已接收:', targetsRad.map(r => radToDeg(r).toFixed(2) + '°').join(', '));
+    // 更新3D模型预览
+    if (window.__updateRobotModel) window.__updateRobotModel(targetsRad);
+  } else {
+    alert('关节指令发送失败，请检查后端服务是否运行。');
+  }
+}
+
+// ============================================================================
+//  通过 WebSocket 发送控制指令
+// ============================================================================
+function sendViaWebSocket(msg) {
+  if (wsStateSocket && wsStateSocket.readyState === WebSocket.OPEN) {
+    try {
+      wsStateSocket.send(JSON.stringify(msg));
+    } catch (e) {
+      console.warn('WebSocket 发送失败:', e.message);
+    }
+  }
+}
+
+// ============================================================================
+//  任务空间 (逆运动学) 指令
+// ============================================================================
+async function sendIK() {
+  const x = parseFloat(document.getElementById('ik-x').value);
+  const y = parseFloat(document.getElementById('ik-y').value);
+  const z = parseFloat(document.getElementById('ik-z').value);
+  const rDeg = parseFloat(document.getElementById('ik-r').value) || 0;
+  const pDeg = parseFloat(document.getElementById('ik-p').value) || 0;
+  const yDeg = parseFloat(document.getElementById('ik-yaw').value) || 0;
+
+  if (isNaN(x) || isNaN(y) || isNaN(z)) {
+    document.getElementById('ik-result').textContent = '请输入有效的 X、Y、Z 坐标值。';
+    return;
+  }
+
+  document.getElementById('ik-result').textContent = '正在求解逆运动学...';
+
+  const rpyRad = [degToRad(rDeg), degToRad(pDeg), degToRad(yDeg)];
+
+  // 通过 WebSocket 发送（始终包含 orientation）
+  sendViaWebSocket({ type: 'task_control', position: [x, y, z], orientation: rpyRad });
+
+  // REST API 请求体 — 始终包含 orientation 字段
+  const result = await apiPost('/api/task_control', {
+    position: [x, y, z],
+    orientation: rpyRad,
+  });
+
+  if (!result) {
+    document.getElementById('ik-result').textContent =
+      '请求失败 – 网络错误，请确认服务器是否正在运行。';
+    return;
+  }
+
+  if (result._error) {
+    console.error('IK 请求错误:', result.status, result.detail);
+    document.getElementById('ik-result').textContent =
+      '⚠ 请求失败: ' + (result.detail || `HTTP ${result.status}`);
+    return;
+  }
+
+  if (result.status === 'success') {
+    document.getElementById('ik-result').textContent = '逆运动学求解成功 ✓';
+    getEEPose();
+  } else {
+    document.getElementById('ik-result').textContent =
+      '⚠ 逆运动学求解失败 – ' + (result.message || result.detail || '给定目标位姿无可行解');
+  }
+}
+
+// ============================================================================
+//  获取末端位姿
+// ============================================================================
+async function getEEPose() {
+  const result = await apiGet('/api/end_effector_pose');
+  if (!result || !Array.isArray(result.position) || result.position.length < 3) return;
+  document.getElementById('ee-x').textContent = (result.position[0] ?? 0).toFixed(4);
+  document.getElementById('ee-y').textContent = (result.position[1] ?? 0).toFixed(4);
+  document.getElementById('ee-z').textContent = (result.position[2] ?? 0).toFixed(4);
+  if (Array.isArray(result.orientation) && result.orientation.length >= 3) {
+    document.getElementById('ee-r').textContent = radToDeg((result.orientation[0]) ?? 0).toFixed(2);
+    document.getElementById('ee-p').textContent = radToDeg((result.orientation[1]) ?? 0).toFixed(2);
+    document.getElementById('ee-yaw').textContent = radToDeg((result.orientation[2]) ?? 0).toFixed(2);
+  }
+}
+
+// ============================================================================
+//  回零 — 将所有关节置为 0 弧度
+// ============================================================================
+async function homeRobot() {
+  const result = await apiPost('/api/init', {});
+  if (result && result.status === 'success') {
+    console.log('已回零至:', result.positions);
+    if (result.positions) {
+      updateJointSlidersFromRadians(result.positions);
+      if (window.__updateRobotModel) window.__updateRobotModel(result.positions);
+    }
+    getEEPose();
+    alert('机器人已回零 (所有关节置为 0°)');
+  } else {
+    alert('回零失败，请检查后端服务。');
+  }
+}
+
+// ============================================================================
+//  初始化仿真
+// ============================================================================
+async function initSimulation() {
+  const btn = document.getElementById('btn-init');
+  btn.disabled = true;
+  btn.textContent = '初始化中...';
+
+  const result = await apiPost('/api/init', {});
+
+  btn.disabled = false;
+  btn.textContent = '🔄 初始化仿真';
+
+  if (result && result.status === 'success') {
+    console.log('仿真已初始化:', result.message);
+    if (result.positions) {
+      updateJointSlidersFromRadians(result.positions);
+      if (window.__updateRobotModel) window.__updateRobotModel(result.positions);
+    }
+    getEEPose();
+    alert('仿真初始化成功');
+  } else {
+    alert('初始化仿真失败。');
+  }
+}
+
+// ============================================================================
+//  根据弧度值更新关节滑块（仅用于用户触发的回零/初始化操作）
+// ============================================================================
+function updateJointSlidersFromRadians(radians) {
+  if (!radians || !radians.length) return;
+
+  const sliders = document.querySelectorAll('#joint-sliders input[type=range]');
+  // 按 slider 的 data-index 遍历，匹配 radians 中的位置
+  sliders.forEach((slider, i) => {
+    if (i < radians.length) {
+      const deg = radToDeg(radians[i]);
+      slider.value = deg.toFixed(3);
+      const idx = slider.dataset.index;
+      const valSpan = document.getElementById('jval-' + idx);
+      if (valSpan) valSpan.textContent = deg.toFixed(2) + '°';
+    }
+  });
+}
+
+// ============================================================================
+//  根据 WebSocket 状态消息更新界面
+//  注意：不更新滑块位置（避免用户拖动被覆盖），只更新 EE 位姿、3D模型、底部显示
+// ============================================================================
+function updateStateUI(msg) {
+  document.getElementById('sim-step').textContent = msg.step || 0;
+
+  // 帧率估算
+  const now = performance.now();
+  if (lastStateTime > 0) {
+    frameCount++;
+    const elapsed = now - lastStateTime;
+    if (elapsed > 1000) {
+      const fps = Math.round(frameCount / (elapsed / 1000));
+      document.getElementById('sim-fps').textContent = fps;
+      frameCount = 0;
+      lastStateTime = now;
+    }
+  } else {
+    lastStateTime = now;
+  }
+
+  // 末端位姿 (弧度 → 度 用于显示)
+  if (Array.isArray(msg.ee_position) && msg.ee_position.length >= 3) {
+    document.getElementById('ee-x').textContent = (msg.ee_position[0] ?? 0).toFixed(4);
+    document.getElementById('ee-y').textContent = (msg.ee_position[1] ?? 0).toFixed(4);
+    document.getElementById('ee-z').textContent = (msg.ee_position[2] ?? 0).toFixed(4);
+  }
+  if (Array.isArray(msg.ee_rpy) && msg.ee_rpy.length >= 3) {
+    document.getElementById('ee-r').textContent = radToDeg((msg.ee_rpy[0]) ?? 0).toFixed(2);
+    document.getElementById('ee-p').textContent = radToDeg((msg.ee_rpy[1]) ?? 0).toFixed(2);
+    document.getElementById('ee-yaw').textContent = radToDeg((msg.ee_rpy[2]) ?? 0).toFixed(2);
+  }
+
+  // 关节位置 — 只更新内存缓存和底部显示，不更新滑块
+  if (Array.isArray(msg.joint_positions) && msg.joint_positions.length) {
+    currentJointAnglesRad = msg.joint_positions;
+
+    // ★ 不调用 updateJointSlidersFromRadians — 避免覆盖用户拖动 ★
+
+    // 更新底部状态栏的实时关节显示
+    const degs = (msg.joint_positions || []).map(r => radToDeg(r).toFixed(1)).join(', ');
+    const liveDiv = document.getElementById('joint-live-display');
+    if (liveDiv) {
+      liveDiv.innerHTML = '<span class="ee-label">关节角度 (&deg;):</span> <span style="color:var(--text);">' + degs + '</span>';
+    }
+
+    // 更新 Three.js 3D 模型
+    if (window.__updateRobotModel) {
+      window.__updateRobotModel(msg.joint_positions);
+    }
+  }
+}
+
+// ============================================================================
+//  WebSocket: 状态推送 (接收) + 控制指令 (发送)
+// ============================================================================
+let stateReconnectTimer = null;
+
+function connectStateWS() {
+  if (stateReconnectTimer) { clearTimeout(stateReconnectTimer); stateReconnectTimer = null; }
+
+  const wsUrl = (window.location.protocol === 'https:' ? 'wss://' : 'ws://')
+                + window.location.host + '/ws/state';
+  const ws = new WebSocket(wsUrl);
+  wsStateSocket = ws;
+
+  ws.onopen = () => {
+    setStateStatus('online');
+    wsStateActive = true;
+    console.log('状态 WebSocket 已连接');
+    loadJointInfo();
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      updateStateUI(msg);
+    } catch (e) {
+      console.error('状态 WebSocket 解析错误:', e);
+    }
+  };
+
+  ws.onclose = () => {
+    wsStateActive = false;
+    wsStateSocket = null;
+    setStateStatus('offline');
+    console.log('状态 WebSocket 已断开，', RECONNECT_DELAY_MS, '毫秒后重连');
+    stateReconnectTimer = setTimeout(connectStateWS, RECONNECT_DELAY_MS);
+  };
+
+  ws.onerror = () => {
+    ws.close();
+  };
+}
+
+function setStateStatus(status) {
+  const dot = document.getElementById('dot-state');
+  const txt = document.getElementById('txt-state');
+  dot.className = 'status-dot ' + (status === 'online' ? 'dot-online' : 'dot-offline');
+  txt.textContent = '仿真：' + (status === 'online' ? '运行中' : '离线');
+}
+
+// ============================================================================
+//  WebSocket: 图像推送
+// ============================================================================
+let imageReconnectTimer = null;
+
+function connectImageWS() {
+  if (imageReconnectTimer) { clearTimeout(imageReconnectTimer); imageReconnectTimer = null; }
+
+  const wsUrl = (window.location.protocol === 'https:' ? 'wss://' : 'ws://')
+                + window.location.host + '/ws/image';
+  const ws = new WebSocket(wsUrl);
+
+  ws.onopen = () => {
+    setImageStatus('online');
+    wsImageActive = true;
+    console.log('图像 WebSocket 已连接');
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      if (msg.type !== 'image') return;
+
+      // --- RGB ---
+      if (msg.rgb) {
+        let img = document.getElementById('img-rgb');
+        if (!img) {
+          img = document.createElement('img');
+          img.id = 'img-rgb';
+          img.alt = 'RGB 末端摄像头';
+          img.style.display = 'block';
+          // 尝试追加到 RGB 相机盒子或 body
+          const box = document.querySelector('.camera-box');
+          (box || document.body).appendChild(img);
+        }
+        img.src = msg.rgb;
+        img.style.display = 'block';
+        const ph = document.getElementById('rgb-ph');
+        if (ph) ph.style.display = 'none';
+      }
+
+      // --- Depth ---
+      if (msg.depth) {
+        let img = document.getElementById('img-depth');
+        if (!img) {
+          img = document.createElement('img');
+          img.id = 'img-depth';
+          img.alt = '深度图 末端摄像头';
+          img.style.display = 'block';
+          // 追加到第二个相机盒子（深度）或 body
+          const boxes = document.querySelectorAll('.camera-box');
+          const box = boxes.length >= 2 ? boxes[1] : (boxes[0] || document.body);
+          box.appendChild(img);
+        }
+        img.src = msg.depth;
+        img.style.display = 'block';
+        const ph = document.getElementById('depth-ph');
+        if (ph) ph.style.display = 'none';
+      }
+    } catch (e) {
+      console.error('图像 WebSocket 解析错误:', e);
+    }
+  };
+
+  ws.onclose = () => {
+    wsImageActive = false;
+    setImageStatus('offline');
+    console.log('图像 WebSocket 已断开，', RECONNECT_DELAY_MS, '毫秒后重连');
+    imageReconnectTimer = setTimeout(connectImageWS, RECONNECT_DELAY_MS);
+  };
+
+  ws.onerror = () => {
+    ws.close();
+  };
+}
+
+function setImageStatus(status) {
+  const dot = document.getElementById('dot-image');
+  const txt = document.getElementById('txt-image');
+  dot.className = 'status-dot ' + (status === 'online' ? 'dot-online' : 'dot-offline');
+  txt.textContent = '相机: ' + (status === 'online' ? '在线' : '离线');
+}
+
+// ============================================================================
+//  初始化
+// ============================================================================
+window.addEventListener('DOMContentLoaded', () => {
+  // 初始状态：关节空间模式 — 任务空间输入框禁用
+  switchControlMode('joint');
+  connectStateWS();
+  connectImageWS();
+});
+</script>
+
+</body>
+</html>

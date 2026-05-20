@@ -1,0 +1,26 @@
+一、环境要求
+Windows 10/11
+已安装 Miniconda（或 Anaconda）
+
+二、第一次使用（安装依赖）
+打开 Anaconda Prompt
+进入项目文件夹（把下面的 项目文件夹路径 换成实际解压路径）
+cd /d 项目文件夹路径
+
+执行以下命令
+conda create -n robosim python=3.10 -y
+conda activate robosim
+pip install fastapi uvicorn pillow pydantic opencv-python numpy pybullet -i https://pypi.tuna.tsinghua.edu.cn/simple
+
+三、启动系统（每次使用）
+打开 Anaconda Prompt
+进入项目文件夹（右键项目文件夹 →“在终端中打开” 或手动 cd 进去）
+执行：
+conda activate robosim
+python -m backend.main
+
+看到 Uvicorn running on http://0.0.0.0:8000 后，打开浏览器访问：http://localhost:8000
+
+
+四、停止系统
+在 Anaconda Prompt 窗口中按 Ctrl + C

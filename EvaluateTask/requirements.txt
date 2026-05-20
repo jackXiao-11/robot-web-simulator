@@ -1,0 +1,12 @@
+# Web framework
+fastapi>=0.100.0
+uvicorn[standard]>=0.23.0
+
+# Simulation
+pybullet>=3.2.5
+
+# Image processing (for Base64 encoding)
+Pillow>=10.0.0
+
+# Data validation (FastAPI dependency, but explicit)
+pydantic>=2.0.0
